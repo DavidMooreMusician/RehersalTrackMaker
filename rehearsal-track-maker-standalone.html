@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rehearsal Track Maker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1c1b19;--mute:#6b675f;--line:#dedbd3;--acc:#2f5bea;--accink:#fff;--fix:#b4570c;--ok:#1d7a46;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151517;--card:#202024;--ink:#ecebe8;--mute:#9a978f;--line:#34343a;--acc:#7a9bff;--accink:#10131f;--fix:#f0a35e;--ok:#5fcf8f}}
+:root[data-theme="dark"]{--bg:#151517;--card:#202024;--ink:#ecebe8;--mute:#9a978f;--line:#34343a;--acc:#7a9bff;--accink:#10131f;--fix:#f0a35e;--ok:#5fcf8f}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:22px;margin:4px 0 2px}
+p.sub{margin:0 0 16px;color:var(--mute);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+button,select,input{font:inherit;color:inherit}
+.btn{display:block;width:100%;padding:13px;border-radius:12px;border:0;background:var(--acc);color:var(--accink);font-weight:600;cursor:pointer}
+.btn.alt{background:transparent;color:var(--acc);border:1.5px solid var(--acc)}
+.btn:disabled{opacity:.45;cursor:default}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.track{padding:10px 0;border-bottom:1px solid var(--line)}
+.track:last-child{border-bottom:0}
+.top,.line2{display:flex;align-items:center;gap:8px}
+.line2{margin-top:6px}
+.n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.x{border:0;background:none;color:var(--mute);font-size:20px;padding:0 4px;cursor:pointer}
+.src{font-size:12px;color:var(--mute);white-space:nowrap}
+select.role{width:auto;flex:1;padding:8px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg)}
+select.role.ins{border-color:var(--acc)}
+select.role.fix{border-color:var(--fix);color:var(--fix)}
+select.role.oth{color:var(--mute)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;font-size:13px;color:var(--mute);margin-bottom:3px}
+input[type=text],input[type=number],select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.full{grid-column:1/-1}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:14px;color:var(--ink);margin:0}
+.chk input{margin-top:3px;width:auto}
+#log{font-size:13px;color:var(--mute);white-space:pre-wrap;min-height:20px}
+.bar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.empty{color:var(--mute);font-size:14px;padding:6px 0}
+.res{font-size:14px;padding:2px 0;color:var(--ok);word-break:break-word}
+.res.warn{color:var(--fix)}
+.dlb{margin-left:8px;padding:3px 10px;border:1.5px solid var(--acc);color:var(--acc);background:transparent;border-radius:999px;font-size:13px;cursor:pointer}
+.pv{display:flex;align-items:center;gap:10px;margin-top:10px}
+.pv input[type=range]{flex:1;width:auto;min-width:0}
+#pvtime{font-size:13px;color:var(--mute);white-space:nowrap}
+#pvwave{display:block;width:100%;height:90px;margin-top:10px;border-radius:10px;background:var(--bg);border:1px solid var(--line);touch-action:pan-y;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+  <h1>Rehearsal Track Maker</h1>
+  <p class="sub">Add a song’s stems, or a .zip of them. It works out which stem is which, then makes one rehearsal mix per part. Click and guide stay at 0&nbsp;dB.</p>
+
+  <div class="card">
+    <input id="pick" type="file" accept="audio/*,.wav,.mp3,.m4a,.flac,.aif,.aiff,.ogg,.zip,application/zip,application/x-zip-compressed" multiple hidden>
+    <div class="row2">
+      <button class="btn" id="add">Add tracks or .zip…</button>
+      <button class="btn alt" id="redo">Re-detect parts</button>
+    </div>
+    <div id="list" style="margin-top:8px"></div>
+    <div class="empty">Parts: Drums, Bass, Acoustic, Lead guitar, Rhythm guitar, Keys, Piano, Organ, BGV tenor, BGV alto, or just BGVs when there’s only one BGV stem. Anything set to “Other” stays in the mix but isn’t exported.</div>
+  </div>
+
+  <div class="card grid">
+    <div class="full"><label for="song">Song name</label><input id="song" type="text" placeholder="angels we have heard on high"></div>
+    <div><label for="low">Other tracks (dB)</label><input id="low" type="number" step="0.01" value="-11.29"></div>
+    <div><label for="boost">Part (dB)</label><input id="boost" type="number" step="0.01" value="7"></div>
+    <div><label for="fmt">Format</label><select id="fmt"><option>MP3</option><option>WAV</option></select></div>
+    <div><label for="kbps">MP3 bitrate</label><select id="kbps"><option>128</option><option>192</option><option selected>256</option><option>320</option></select></div>
+    <label class="chk full"><input type="checkbox" id="rel"><span>Apply the boost on top of the lowered level (part ends up at lower&nbsp;+&nbsp;boost)</span></label>
+    <label class="chk full"><input type="checkbox" id="loop" checked><span>Also export a master “loop” track with every track at 0&nbsp;dB</span></label>
+  </div>
+
+  <div class="card">
+    <label for="pvsel">Preview before exporting</label>
+    <select id="pvsel" disabled></select>
+    <canvas id="pvwave"></canvas>
+    <div class="pv"><button class="btn" id="pvplay" style="width:auto;padding:10px 16px" disabled>▶ Play</button><input id="pvseek" type="range" min="0" max="0" value="0" disabled><span id="pvtime">0:00 / 0:00</span></div>
+    <div class="empty">Plays your current settings: pick a rehearsal mix, the loop, or solo one stem to check what it is. Tap or drag on the waveform to jump around. It’s a quick mono preview; exports are full quality.</div>
+  </div>
+
+  <button class="btn" id="go" disabled>Create rehearsal tracks</button>
+  <div class="card" style="margin-top:14px">
+    <div class="bar"><i id="prog"></i></div>
+    <div id="log">Ready.</div>
+    <div id="res"></div>
+    <button class="btn alt" id="save" style="margin-top:10px" hidden>Save all as ZIP</button>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const ROLES = ["Other (mix only)","Click/Guide (0 dB)","Drums","Bass","Acoustic","Lead guitar","Rhythm guitar","Keys","Piano","Organ","BGV tenor","BGV alto","BGVs"];
+const OTHER = ROLES[0], FIXED = ROLES[1], EXPORT = ROLES.slice(2);
+const tracks = []; // {file, cls, role, manual, src, feat}
+let zipBlob = null, zipName = "", running = false, again = false;
+
+if (!window.lamejs) { $("fmt").value = "WAV"; $("fmt").options[0].disabled = true; $("kbps").disabled = true; }
+
+const tick = () => new Promise(r => setTimeout(r, 0));
+const log = m => $("log").textContent = m;
+const setProg = p => $("prog").style.width = Math.round(p*100) + "%";
+const clean = s => s.replace(/[\\/:*?"<>|]+/g, "").trim() || "Song";
+const dbg = d => Math.pow(10, d/20);
+const med = a => { if (!a.length) return 0; const s = [...a].sort((x,y) => x-y); return s[s.length >> 1]; };
+const mean = a => a.length ? a.reduce((x,y) => x+y, 0) / a.length : 0;
+
+/* ---------- name-based classification ---------- */
+function tokens(name){
+  return name.replace(/\.[^.]+$/, "").replace(/([a-z])([A-Z])/g,"$1 $2").replace(/([A-Za-z])(\d)/g,"$1 $2").replace(/(\d)([A-Za-z])/g,"$1 $2")
+    .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+}
+function classify(name){
+  const tk = tokens(name), j = tk.join("");
+  const has = (...w) => w.some(x => tk.includes(x)), sub = (...w) => w.some(x => j.includes(x));
+  if (has("click","clk","cue","count") || sub("click","guide")) return {group:"click"};
+  if (has("bgv","bgvs","bv","bvs","bgvox","backing","bg","harmony","harmonies") || sub("choir","bgv","backing"))
+    return {group:"bgv", hint: sub("tenor") ? "tenor" : sub("alto") ? "alto" : ""};
+  if (has("vox","vocal","vocals","lv","vx") || sub("vocal")) return {group:"other"};
+  if (has("drums","drum","kick","snare","tom","toms","hat","hihat","hh","oh","ohs","overhead","overheads","cymbal","cymbals","kit","dr") || sub("drum","snare","kick","overhead","hihat")) return {group: has("aux","auxiliary") || sub("aux") ? "other" : "drums"}; // aux drums stay in the mix but aren’t exported
+  if (has("bass","bs","bgtr") || sub("bass")) return {group:"bass"};
+  if (has("organ","org","b3","hammond") || sub("organ","hammond")) return {group:"organ"};
+  if (has("ag","acoustic","acou","acg","acgtr") || sub("acoustic") || (has("ac") && has("gtr","guitar","gt"))) return {group:"ag"};
+  if (has("eg","egtr","gtr","gtrs","guitar","gt","elec","electric") || sub("guitar","electric"))
+    return {group:"guitar", hint: has("lead","solo") ? "lead" : has("rhythm","rhy","rtm","chug") ? "rhythm" : ""};
+  if (has("piano","pno","pf","grand","upright") || sub("piano")) return {group:"piano", num: (m => m ? +m : null)(tk.find(x => /^\d+$/.test(x)))};
+  if (has("keys","key","rhodes","wurli","wurlitzer","synth","pad","pads","kb","kbd","ep","strings","ambient"))
+    return {group:"keys", hint: has("pad","pads","synth","strings","ambient") ? "pad" : has("piano","pno","pf","rhodes","wurli","wurlitzer") ? "piano" : ""};
+  return {group:"other"};
+}
+
+/* ---------- audio ---------- */
+let ctx;
+async function decode(file){
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+  const ab = await ctx.decodeAudioData(await file.arrayBuffer());
+  return { l: ab.getChannelData(0), r: ab.numberOfChannels > 1 ? ab.getChannelData(1) : ab.getChannelData(0), len: ab.length, sr: ab.sampleRate };
+}
+
+// "Listens" to a stem: how often it plays, how clean/single-note it is, how bright, how loud, and its typical pitch.
+async function analyze(file){
+  const d = await decode(file);
+  const f = Math.max(1, Math.round(d.sr/12000)), sr2 = d.sr/f, n = Math.floor(d.len/f);
+  const x = new Float32Array(n);
+  for (let i=0;i<n;i++){ let s=0; const o=i*f; for (let k=0;k<f;k++) s += d.l[o+k] + d.r[o+k]; x[i] = s/(2*f); }
+  const p = new Float64Array(n+1); for (let i=0;i<n;i++) p[i+1] = p[i] + x[i]*x[i];
+  const N = 1024, H = 2048, lo = Math.max(2, Math.floor(sr2/1000)), hi = Math.min(N>>1, Math.ceil(sr2/80));
+  const fr = []; for (let s=0; s+N<=n; s+=H) fr.push(s);
+  const rms = fr.map(s => Math.sqrt((p[s+N]-p[s])/N));
+  const ref = [...rms].sort((a,b) => a-b)[Math.floor(rms.length*0.95)] || 0, thr = Math.max(ref*0.03, 1e-4);
+  const act = [], clar = [], f0s = [], bri = [], r = new Float32Array(hi+2); let cnt = 0;
+  for (let j=0;j<fr.length;j++){
+    if (rms[j] < thr) continue;
+    const s = fr[j]; act.push(rms[j]);
+    let de = 0; for (let i=1;i<N;i++){ const df = x[s+i]-x[s+i-1]; de += df*df; }
+    bri.push(Math.sqrt(de/(p[s+N]-p[s]+1e-12)));
+    let best = 0, bl = lo;
+    for (let t=lo;t<=hi;t++){
+      let num = 0; for (let i=0;i<N-t;i++) num += x[s+i]*x[s+i+t];
+      const v = num/Math.sqrt((p[s+N-t]-p[s])*(p[s+N]-p[s+t]) + 1e-12); r[t] = v; if (v > best){ best = v; bl = t; }
+    }
+    let tau = bl; for (let t=lo+1;t<hi;t++){ if (r[t] >= 0.9*best && r[t] >= r[t-1] && r[t] >= r[t+1]){ tau = t; break; } }
+    clar.push(best); if (best > 0.8) f0s.push(sr2/tau);
+    if ((++cnt & 31) === 0) await tick();
+  }
+  return { cov: act.length/Math.max(1, fr.length), db: act.length ? 20*Math.log10(mean(act)+1e-9) : -99, clar: med(clar), f0: med(f0s), bri: mean(bri) };
+}
+
+/* ---------- deciding which stem is which ---------- */
+const ranker = (c, key) => { const v = c.map(t => t.feat[key]); return t => c.length < 2 ? .5 : v.filter(x => x < t.feat[key]).length/(c.length-1); };
+const best = (c, f) => c.reduce((a,b) => f(b) > f(a) ? b : a, c[0]);
+
+function assign(){
+  const taken = new Set(tracks.filter(t => t.manual).map(t => t.role));
+  const auto = tracks.filter(t => !t.manual);
+  for (const t of auto){
+    t.role = {click:FIXED, drums:"Drums", bass:"Bass", organ:"Organ", ag:"Acoustic"}[t.cls.group] || OTHER;
+    t.src = t.role === OTHER ? "" : "from name";
+  }
+  const grp = g => auto.filter(t => t.cls.group === g && t.feat);
+
+  // Guitars: single-note, bright, sparser = lead; dense, chordal, constant = rhythm
+  const gs = grp("guitar");
+  if (gs.length){
+    const rc = ranker(gs,"clar"), rb = ranker(gs,"bri"), rv = ranker(gs,"cov"), rd = ranker(gs,"db");
+    const rhy = t => .45*rv(t) + .35*(1-rc(t)) + .2*rd(t), led = t => .4*rc(t) + .35*rb(t) + .25*(1-rv(t));
+    const needL = !taken.has("Lead guitar"), needR = !taken.has("Rhythm guitar");
+    let pool = [...gs];
+    const hinted = (hint, need, role, score) => {
+      const h = pool.filter(t => t.cls.hint === hint); pool = pool.filter(t => t.cls.hint !== hint);
+      if (need && h.length){ const w = best(h, score); w.role = role; w.src = "from name"; return true; } return false;
+    };
+    const gotL = hinted("lead", needL, "Lead guitar", led), gotR = hinted("rhythm", needR, "Rhythm guitar", rhy);
+    if (needR && !gotR && pool.length){ const w = best(pool, rhy); w.role = "Rhythm guitar"; w.src = "detected from audio"; pool = pool.filter(t => t !== w); }
+    if (needL && !gotL && pool.length){ const w = best(pool, led); w.role = "Lead guitar"; w.src = "detected from audio"; }
+  }
+
+  // Keys: the main keys part is the one that plays most and loudest (pianos preferred over pads)
+  const ks = grp("keys");
+  if (ks.length && !taken.has("Keys")){
+    const rv = ranker(ks,"cov"), rd = ranker(ks,"db");
+    const w = best(ks, t => .55*rv(t) + .35*rd(t) + (t.cls.hint === "piano" ? .3 : 0) - (t.cls.hint === "pad" ? .25 : 0));
+    w.role = "Keys"; w.src = ks.length > 1 ? "detected from audio" : "from name";
+  }
+
+  // Piano: only piano 1 is wanted (an unnumbered piano counts as 1); with no numbers, the busiest, loudest one wins
+  const ps = auto.filter(t => t.cls.group === "piano");
+  if (ps.length && !taken.has("Piano")){
+    let w = null, how = "from name";
+    if (ps.length === 1) w = ps[0];
+    else if (ps.some(t => t.cls.num !== null)) w = ps.reduce((a,b) => (b.cls.num ?? 1) < (a.cls.num ?? 1) ? b : a);
+    else { const f = ps.filter(t => t.feat); if (f.length){ const rv = ranker(f,"cov"), rd = ranker(f,"db"); w = best(f, t => .6*rv(t) + .4*rd(t)); how = "detected from audio"; } }
+    if (w){ w.role = "Piano"; w.src = how; }
+  }
+
+  // BGVs: lower voice = tenor, higher voice = alto
+  const bs = grp("bgv");
+  if (bs.length === 1 && !bs[0].cls.hint && !["BGVs","BGV tenor","BGV alto"].some(r => taken.has(r))){
+    bs[0].role = "BGVs"; bs[0].src = "from name"; // a single BGV stem is simply “bgvs”
+  } else if (bs.length){
+    let pool = [...bs]; const needT = !taken.has("BGV tenor"), needA = !taken.has("BGV alto");
+    for (const [h, role, need] of [["tenor","BGV tenor",needT],["alto","BGV alto",needA]]){
+      const hh = pool.filter(t => t.cls.hint === h); pool = pool.filter(t => t.cls.hint !== h);
+      if (need) hh.forEach(t => { t.role = role; t.src = "from name"; });
+    }
+    const nT = needT && !bs.some(t => t.role === "BGV tenor"), nA = needA && !bs.some(t => t.role === "BGV alto");
+    const pf = t => t.feat.f0 || 200; pool.sort((a,b) => pf(a)-pf(b));
+    const set = (t, role) => { t.role = role; t.src = "detected from audio"; };
+    if (pool.length){
+      if (nT && nA){
+        if (pool.length > 1){ set(pool[0], "BGV tenor"); set(pool[pool.length-1], "BGV alto"); }
+        else set(pool[0], pf(pool[0]) < 195 ? "BGV tenor" : "BGV alto");
+      } else if (nT) set(pool[0], "BGV tenor");
+      else if (nA) set(pool[pool.length-1], "BGV alto");
+    }
+  }
+}
+
+async function detect(){
+  if (running){ again = true; return; }
+  running = true; updateGo();
+  do {
+    again = false;
+    const need = tracks.filter(t => !t.manual && t.feat === undefined && (["guitar","keys","bgv"].includes(t.cls.group) || (t.cls.group === "piano" && t.cls.num === null && tracks.filter(x => x.cls.group === "piano").length > 1)));
+    for (let i=0;i<need.length;i++){
+      log("Listening to " + need[i].file.name + " (" + (i+1) + "/" + need.length + ")…"); setProg(i/need.length);
+      try { need[i].feat = await analyze(need[i].file); } catch (e) { need[i].feat = null; }
+    }
+    assign(); render();
+  } while (again);
+  running = false; setProg(0); updateGo();
+  if (tracks.length) log("Check each track’s part below (tap to change), then create.");
+}
+
+/* ---------- list UI ---------- */
+function updateGo(){ $("go").disabled = running || !tracks.some(t => EXPORT.includes(t.role)); }
+function render(){
+  const l = $("list"); l.textContent = "";
+  if (!tracks.length) l.innerHTML = '<div class="empty">No tracks yet.</div>';
+  tracks.forEach((t,i) => {
+    const row = document.createElement("div"); row.className = "track";
+    const top = document.createElement("div"); top.className = "top";
+    const n = document.createElement("div"); n.className = "n"; n.textContent = t.file.name;
+    const x = document.createElement("button"); x.className = "x"; x.textContent = "×";
+    x.onclick = () => { tracks.splice(i,1); assign(); render(); };
+    top.append(n, x);
+    const l2 = document.createElement("div"); l2.className = "line2";
+    const sel = document.createElement("select"); sel.className = "role " + (t.role === FIXED ? "fix" : t.role === OTHER ? "oth" : "ins");
+    ROLES.forEach(r => { const o = document.createElement("option"); o.textContent = r; o.selected = r === t.role; sel.append(o); });
+    sel.onchange = () => { t.role = sel.value; t.manual = true; assign(); render(); };
+    const s = document.createElement("div"); s.className = "src"; s.textContent = t.manual ? "set by you" : t.src;
+    l2.append(sel, s); row.append(top, l2); l.append(row);
+  });
+  updateGo(); updatePv();
+}
+$("add").onclick = () => $("pick").click();
+/* ---------- .zip support (reads the zip’s directory, unpacks each stem only when it’s needed) ---------- */
+async function readZip(zf){
+  const u16 = (v,o) => v.getUint16(o,true), u32 = (v,o) => v.getUint32(o,true);
+  const tl = Math.min(zf.size, 65557), tail = new DataView(await zf.slice(zf.size - tl).arrayBuffer());
+  let e = -1; for (let i=tl-22;i>=0;i--){ if (u32(tail,i) === 0x06054b50){ e = i; break; } }
+  if (e < 0) throw new Error("this doesn’t look like a valid .zip");
+  const count = u16(tail,e+10), cdSize = u32(tail,e+12), cdOff = u32(tail,e+16);
+  if (count === 0xFFFF || cdOff === 0xFFFFFFFF) throw new Error("this zip is too large for the page (ZIP64)");
+  const cd = new DataView(await zf.slice(cdOff, cdOff+cdSize).arrayBuffer()), dec = new TextDecoder(), out = [];
+  for (let p=0, i=0; i<count && p+46<=cd.byteLength; i++){
+    const flags = u16(cd,p+8), method = u16(cd,p+10), csize = u32(cd,p+20), usize = u32(cd,p+24);
+    const nl = u16(cd,p+28), el = u16(cd,p+30), cl = u16(cd,p+32), off = u32(cd,p+42);
+    const path = dec.decode(new Uint8Array(cd.buffer, p+46, nl)); p += 46 + nl + el + cl;
+    const base = path.split("/").pop();
+    if (!base || path.includes("__MACOSX/") || base.startsWith(".") || !/\.(wav|mp3|m4a|flac|aif|aiff|ogg|aac)$/i.test(base)) continue;
+    out.push({ name: base, size: usize, arrayBuffer: async () => {
+      if (flags & 1) throw new Error("this zip is password-protected");
+      const lh = new DataView(await zf.slice(off, off+30).arrayBuffer());
+      const start = off + 30 + u16(lh,26) + u16(lh,28), blob = zf.slice(start, start + csize);
+      if (method === 0) return blob.arrayBuffer();
+      if (method !== 8 || typeof DecompressionStream === "undefined") throw new Error("this browser can’t unpack that zip");
+      return new Response(blob.stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
+    }});
+  }
+  if (!out.length) throw new Error("no audio files found inside");
+  return out;
+}
+const songFromZip = n => n.replace(/\.zip$/i, "").replace(/\s*\(\d+\)$/, "").replace(/_+/g, " ")
+  .replace(/[\s\-–—]*\b(multitracks?|stems?|tracks?|multis)\b[\s\-–—]*$/i, "").replace(/\s+/g, " ").trim();
+let songEdited = false; $("song").oninput = () => songEdited = true;
+
+$("pick").onchange = async e => {
+  const picked = [...e.target.files]; e.target.value = "";
+  const add = f => { if (!tracks.some(t => t.file.name === f.name && t.file.size === f.size)) tracks.push({ id: ++nid, file: f, cls: classify(f.name), role: OTHER, manual: false, src: "" }); };
+  for (const f of picked){
+    if (/\.zip$/i.test(f.name)){
+      try {
+        log("Opening " + f.name + "…"); await tick();
+        const list = await readZip(f); list.forEach(add);
+        const s = songFromZip(f.name); if (s && !songEdited) $("song").value = s;
+        log("Found " + list.length + " audio file" + (list.length === 1 ? "" : "s") + " in " + f.name + ".");
+      } catch (err) { log("Couldn’t open " + f.name + ": " + (err.message || err)); }
+    } else add(f);
+  }
+  assign(); render(); detect();
+};
+$("redo").onclick = () => { tracks.forEach(t => t.manual = false); assign(); render(); detect(); };
+
+/* ---------- preview player (mono, reduced quality so it loads quickly on a phone) ---------- */
+let nid = 0, pctx = null, pvSr = 22050, pab = null, psrc = null, playing = false, pStart = 0, pOff = 0, ptok = 0, dragging = false, prepP = null;
+const fmtT = s => Math.floor(s/60) + ":" + String(Math.floor(s%60)).padStart(2, "0");
+const pdur = () => Math.max(0, ...tracks.filter(t => t.pv).map(t => t.pv.length)) / pvSr;
+const pnow = () => playing ? Math.min(pdur(), pOff + pctx.currentTime - pStart) : pOff;
+
+function ensurePreview(){
+  if (!pctx){
+    try { pctx = new AudioContext({ sampleRate: 22050 }); } catch (e) { pctx = new (window.AudioContext || window.webkitAudioContext)(); }
+    pvSr = pctx.sampleRate;
+  }
+  if (prepP) return prepP;
+  prepP = (async () => {
+    if (pctx.state === "suspended") await pctx.resume();
+    const need = tracks.filter(t => !t.pv);
+    for (let i=0;i<need.length;i++){
+      const t = need[i]; log("Preparing preview\u2026 " + (i+1) + "/" + need.length + " (" + t.file.name + ")"); setProg(i/need.length); await tick();
+      try {
+        const ab = await pctx.decodeAudioData(await t.file.arrayBuffer()), l = ab.getChannelData(0), r = ab.numberOfChannels > 1 ? ab.getChannelData(1) : l, a = new Int16Array(ab.length);
+        for (let j=0;j<a.length;j++) a[j] = Math.max(-32767, Math.min(32767, (l[j] + r[j]) * 8192));
+        t.pv = a;
+      } catch (e) { t.pv = new Int16Array(0); }
+    }
+    setProg(0); if (need.length) log("Preview ready.");
+  })().finally(() => { prepP = null; });
+  return prepP;
+}
+
+function buildMix(sel){
+  const lower = parseFloat($("low").value), boost = parseFloat($("boost").value);
+  if (isNaN(lower) || isNaN(boost) || !sel) return null;
+  const gl = dbg(lower), gb = dbg(boost + ($("rel").checked ? lower : 0));
+  const have = tracks.filter(t => t.pv && t.pv.length);
+  if (!have.length) return null;
+  const ab = pctx.createBuffer(1, Math.max(...have.map(t => t.pv.length)), pvSr), out = ab.getChannelData(0);
+  for (const t of have){
+    const g = sel === "loop" ? 1 : sel.startsWith("solo:") ? (t.id === +sel.slice(5) ? 1 : 0) : (t.role === FIXED ? 1 : t.role === sel.slice(5) ? gb : gl);
+    if (!g) continue;
+    const k = g/16384, a = t.pv; for (let i=0;i<a.length;i++) out[i] += a[i]*k;
+  }
+  let peak = 0; for (let i=0;i<out.length;i++){ const v = Math.abs(out[i]); if (v > peak) peak = v; }
+  if (peak > 0.98){ const k = 0.98/peak; for (let i=0;i<out.length;i++) out[i] *= k; }
+  return ab;
+}
+
+function stopSrc(){ if (psrc){ psrc.onended = null; try { psrc.stop(); } catch (e) {} psrc.disconnect(); psrc = null; } }
+async function playFrom(off){
+  const tok = ++ptok; stopSrc();
+  try { await ensurePreview(); if (pctx.state === "suspended") await pctx.resume(); } catch (e) { log("Preview error: " + (e.message || e)); playing = false; ui(); return; }
+  if (tok !== ptok) return;
+  if (!pab) pab = buildMix($("pvsel").value);
+  if (!pab){ log("Nothing to play for that choice."); playing = false; ui(); return; }
+  off = Math.min(Math.max(0, off), Math.max(0, pab.duration - 0.05));
+  const src = pctx.createBufferSource(); src.buffer = pab; src.connect(pctx.destination);
+  src.onended = () => { if (psrc === src){ psrc = null; playing = false; pOff = 0; ui(); } };
+  psrc = src; src.start(0, off); pStart = pctx.currentTime; pOff = off; playing = true; ui(); anim();
+}
+function pause(){ pOff = pnow(); ++ptok; stopSrc(); playing = false; ui(); }
+
+let wcache = null, animOn = false;
+function anim(){ if (animOn) return; animOn = true; const f = () => { ui(); if (playing) requestAnimationFrame(f); else animOn = false; }; requestAnimationFrame(f); }
+function waveLayers(ab, W, H, cBase, cAcc){
+  const d = ab.getChannelData(0), n = d.length, step = n/W, mid = H/2, sc = mid*0.95;
+  const mk = col => { const o = document.createElement("canvas"); o.width = W; o.height = H; const g = o.getContext("2d"); g.fillStyle = col; return [o, g]; };
+  const [base, gb] = mk(cBase), [acc, ga] = mk(cAcc);
+  for (let x=0;x<W;x++){
+    const a = Math.floor(x*step), b = Math.min(n, Math.max(a+1, Math.floor((x+1)*step))); let lo = 0, hi = 0;
+    for (let i=a;i<b;i++){ const v = d[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    const y = mid - hi*sc, h = Math.max(1, (hi-lo)*sc);
+    gb.fillRect(x, y, 1, h); ga.fillRect(x, y, 1, h);
+  }
+  return { base, acc };
+}
+function drawWave(t){
+  const c = $("pvwave"), dpr = window.devicePixelRatio || 1, W = Math.max(1, Math.round(c.clientWidth*dpr)), H = Math.max(1, Math.round(c.clientHeight*dpr));
+  if (c.width !== W) c.width = W; if (c.height !== H) c.height = H;
+  const g = c.getContext("2d"), cs = getComputedStyle(document.documentElement);
+  const mute = cs.getPropertyValue("--mute").trim(), acc = cs.getPropertyValue("--acc").trim(), ink = cs.getPropertyValue("--ink").trim();
+  g.clearRect(0, 0, W, H);
+  if (!pab){ g.fillStyle = mute; g.font = (13*dpr) + "px system-ui, sans-serif"; g.textBaseline = "middle"; g.fillText("Tap Play to load the preview and its waveform", 10*dpr, H/2); return; }
+  if (!wcache || wcache.ab !== pab || wcache.W !== W || wcache.H !== H || wcache.mute !== mute || wcache.acc !== acc)
+    wcache = Object.assign({ ab: pab, W, H, mute, acc }, waveLayers(pab, W, H, mute, acc));
+  const px = Math.max(0, Math.min(W, Math.round(t/pab.duration*W)));
+  g.globalAlpha = .55; g.drawImage(wcache.base, 0, 0); g.globalAlpha = 1;
+  g.save(); g.beginPath(); g.rect(0, 0, px, H); g.clip(); g.drawImage(wcache.acc, 0, 0); g.restore();
+  g.fillStyle = ink; g.fillRect(Math.min(W - 2*dpr, px), 0, 2*dpr, H);
+}
+function ui(){
+  const d = pdur(), t = pnow(), seek = $("pvseek");
+  seek.disabled = !d; seek.max = Math.floor(d*10);
+  if (!dragging) seek.value = Math.round(t*10);
+  const shown = dragging ? seek.value/10 : t;
+  $("pvtime").textContent = fmtT(shown) + " / " + fmtT(d);
+  $("pvplay").textContent = playing ? "\u23f8 Pause" : "\u25b6 Play";
+  drawWave(shown);
+}
+function updatePv(){
+  const sel = $("pvsel"), cur = sel.value; sel.textContent = "";
+  const grp = label => { const g = document.createElement("optgroup"); g.label = label; sel.append(g); return g; };
+  const opt = (g, v, txt) => { const o = document.createElement("option"); o.value = v; o.textContent = txt; g.append(o); };
+  const g1 = grp("Rehearsal mixes");
+  EXPORT.forEach(r => { if (tracks.some(t => t.role === r)) opt(g1, "part:" + r, r.toLowerCase()); });
+  if (tracks.length) opt(g1, "loop", "loop (everything at 0 dB)");
+  const g2 = grp("Solo one stem"); tracks.forEach(t => opt(g2, "solo:" + t.id, t.file.name));
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+  sel.disabled = !tracks.length; $("pvplay").disabled = !tracks.length;
+  if (!tracks.length && playing) pause(); else refreshMix();
+}
+function refreshMix(){
+  pab = null;
+  if (playing) playFrom(pnow());
+  else if (tracks.length && tracks.every(t => t.pv) && $("pvsel").value) pab = buildMix($("pvsel").value);
+  ui();
+}
+function commitSeek(){ const off = $("pvseek").value/10; dragging = false; pOff = off; if (playing) playFrom(off); ui(); }
+$("pvplay").onclick = () => playing ? pause() : playFrom(pOff);
+$("pvsel").onchange = refreshMix;
+["low","boost","rel"].forEach(id => $(id).onchange = refreshMix);
+$("pvseek").oninput = () => { dragging = true; ui(); };
+$("pvseek").onchange = commitSeek;
+const wv = $("pvwave"), wpos = e => { const r = wv.getBoundingClientRect(), d = pdur(); return d ? Math.max(0, Math.min(1, (e.clientX - r.left)/r.width))*d : 0; };
+wv.onpointerdown = e => { if (!pdur()) return; wv.setPointerCapture(e.pointerId); dragging = true; $("pvseek").value = Math.round(wpos(e)*10); ui(); };
+wv.onpointermove = e => { if (dragging && (e.buttons || e.pressure)) { $("pvseek").value = Math.round(wpos(e)*10); ui(); } };
+wv.onpointerup = () => { if (dragging) commitSeek(); };
+wv.onpointercancel = () => { dragging = false; ui(); };
+setInterval(ui, 250);
+
+/* ---------- encoding ---------- */
+function wavBytes(L, R, sr){
+  const n = L.length, buf = new ArrayBuffer(44 + n*4), v = new DataView(buf);
+  const s = (o,t) => { for (let i=0;i<t.length;i++) v.setUint8(o+i, t.charCodeAt(i)); };
+  s(0,"RIFF"); v.setUint32(4,36+n*4,true); s(8,"WAVEfmt "); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,2,true);
+  v.setUint32(24,sr,true); v.setUint32(28,sr*4,true); v.setUint16(32,4,true); v.setUint16(34,16,true); s(36,"data"); v.setUint32(40,n*4,true);
+  let o = 44;
+  for (let i=0;i<n;i++){ v.setInt16(o, Math.max(-1,Math.min(1,L[i]))*32767, true); o+=2; v.setInt16(o, Math.max(-1,Math.min(1,R[i]))*32767, true); o+=2; }
+  return new Uint8Array(buf);
+}
+async function mp3Bytes(L, R, sr, kbps){
+  const enc = new lamejs.Mp3Encoder(2, sr, kbps), out = [], B = 1152*8;
+  const toI = a => { const o = new Int16Array(a.length); for (let i=0;i<a.length;i++) o[i] = Math.max(-1,Math.min(1,a[i]))*32767; return o; };
+  const li = toI(L), ri = toI(R);
+  for (let i=0;i<li.length;i+=B){
+    const c = enc.encodeBuffer(li.subarray(i,i+B), ri.subarray(i,i+B));
+    if (c.length) out.push(new Uint8Array(c));
+    if ((i/B) % 40 === 0) await tick();
+  }
+  const f = enc.flush(); if (f.length) out.push(new Uint8Array(f));
+  return new Blob(out).arrayBuffer().then(b => new Uint8Array(b));
+}
+const T = (() => { const t = new Uint32Array(256); for (let n=0;n<256;n++){ let c=n; for (let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(u){ let c = -1; for (let i=0;i<u.length;i++) c = (c>>>8) ^ T[(c^u[i]) & 255]; return (c ^ -1) >>> 0; }
+function makeZip(files){
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0, csize = 0;
+  for (const f of files){
+    const n = enc.encode(f.name), len = f.data.length, crc = crc32(f.data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,0x0800,true); h.setUint16(12,0x21,true);
+    h.setUint32(14,crc,true); h.setUint32(18,len,true); h.setUint32(22,len,true); h.setUint16(26,n.length,true);
+    parts.push(h.buffer, n, f.data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x0800,true); c.setUint16(14,0x21,true);
+    c.setUint32(16,crc,true); c.setUint32(20,len,true); c.setUint32(24,len,true); c.setUint16(28,n.length,true); c.setUint32(42,off,true);
+    cen.push(c.buffer, n); off += 30 + n.length + len; csize += 46 + n.length;
+  }
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,csize,true); e.setUint32(16,off,true);
+  return new Blob([...parts, ...cen, e.buffer], {type:"application/zip"});
+}
+
+/* ---------- create ---------- */
+function note(msg, warn){ const d = document.createElement("div"); d.className = "res" + (warn ? " warn" : ""); d.textContent = msg; $("res").append(d); }
+
+$("go").onclick = async () => {
+  const lower = parseFloat($("low").value), boost = parseFloat($("boost").value);
+  if (isNaN(lower) || isNaN(boost)){ log("The dB values must be numbers."); return; }
+  const fmt = $("fmt").value, kbps = parseInt($("kbps").value), song = clean($("song").value);
+  const gl = dbg(lower), gb = dbg(boost + ($("rel").checked ? lower : 0)), diff = gb - gl;
+  const groups = EXPORT.map(r => [r, tracks.filter(t => t.role === r)]).filter(([,a]) => a.length);
+  const total = tracks.length + groups.reduce((s,[,a]) => s + a.length + 1, 0) + ($("loop").checked ? 1 : 0);
+  let step = 0, sr = 0;
+  $("go").disabled = true; $("save").hidden = true; $("res").textContent = ""; zipBlob = null;
+  const files = [];
+  try {
+    let bL = new Float32Array(0), bR = new Float32Array(0), mL = new Float32Array(0), mR = new Float32Array(0);
+    const wantLoop = $("loop").checked;
+    const grow = (a, len) => { if (a.length >= len) return a; const b = new Float32Array(len); b.set(a); return b; };
+    for (const t of tracks){
+      log("Reading " + t.file.name + "…"); await tick();
+      const d = await decode(t.file); sr = d.sr; bL = grow(bL, d.len); bR = grow(bR, d.len);
+      if (wantLoop){ mL = grow(mL, d.len); mR = grow(mR, d.len); for (let i=0;i<d.len;i++){ mL[i] += d.l[i]; mR[i] += d.r[i]; } }
+      const g = t.role === FIXED ? 1 : gl;
+      for (let i=0;i<d.len;i++){ bL[i] += d.l[i]*g; bR[i] += d.r[i]*g; }
+      setProg(++step/total);
+    }
+    for (const [role, mem] of groups){
+      const part = role.toLowerCase(), L = new Float32Array(bL), R = new Float32Array(bR);
+      for (const t of mem){
+        log("Mixing " + part + "…"); await tick();
+        const d = await decode(t.file);
+        for (let i=0;i<d.len;i++){ L[i] += d.l[i]*diff; R[i] += d.r[i]*diff; }
+        setProg(++step/total);
+      }
+      let peak = 0; for (let i=0;i<L.length;i++){ const a = Math.max(Math.abs(L[i]), Math.abs(R[i])); if (a > peak) peak = a; }
+      const ceil = fmt === "MP3" ? 0.97 : 0.999;
+      if (peak > ceil){
+        const k = ceil/peak; for (let i=0;i<L.length;i++){ L[i] *= k; R[i] *= k; }
+        note(part + ": lowered the whole mix " + (20*Math.log10(peak/ceil)).toFixed(1) + " dB to avoid clipping.", true);
+      }
+      log("Encoding " + part + "…"); await tick();
+      const data = fmt === "MP3" ? await mp3Bytes(L, R, sr, kbps) : wavBytes(L, R, sr);
+      const name = song + " - " + part + "." + fmt.toLowerCase();
+      files.push({ name, data }); fileNote(name, data); setProg(++step/total);
+    }
+    if (wantLoop){ // master: every track at unity (0 dB)
+      let peak = 0; for (let i=0;i<mL.length;i++){ const a = Math.max(Math.abs(mL[i]), Math.abs(mR[i])); if (a > peak) peak = a; }
+      const ceil = fmt === "MP3" ? 0.97 : 0.999;
+      if (peak > ceil){
+        const k = ceil/peak; for (let i=0;i<mL.length;i++){ mL[i] *= k; mR[i] *= k; }
+        note("loop: lowered the whole mix " + (20*Math.log10(peak/ceil)).toFixed(1) + " dB to avoid clipping.", true);
+      }
+      log("Encoding loop…"); await tick();
+      const data = fmt === "MP3" ? await mp3Bytes(mL, mR, sr, kbps) : wavBytes(mL, mR, sr);
+      const name = song + " - loop." + fmt.toLowerCase();
+      files.push({ name, data }); fileNote(name, data); setProg(++step/total);
+    }
+    zipBlob = makeZip(files); zipName = song + " rehearsal tracks.zip";
+    log("Done. " + files.length + " rehearsal track" + (files.length === 1 ? "" : "s") + " ready.");
+    $("save").hidden = false;
+  } catch (e) { log("Error: " + (e.message || e) + "\nIf a file won’t open, try exporting the stems as WAV."); }
+  updateGo();
+};
+
+function saveBlob(blob, name){
+  const u = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = u; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+function fileNote(name, data){
+  const d = document.createElement("div"); d.className = "res"; d.textContent = "\u2713 " + name;
+  const b = document.createElement("button"); b.className = "dlb"; b.textContent = "Save";
+  b.onclick = () => saveBlob(new Blob([data], { type: /\.mp3$/i.test(name) ? "audio/mpeg" : "audio/wav" }), name);
+  d.append(b); $("res").append(d);
+}
+$("save").onclick = () => { saveBlob(zipBlob, zipName); log("Saving " + zipName + "\u2026 Unzip it with your Files app to get the tracks."); };
+render();
+</script>
+</body>
+</html>
